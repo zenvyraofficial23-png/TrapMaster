@@ -1,0 +1,45 @@
+name: Build Trap Master APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Works both ways: (a) project files are in the repo, or
+      # (b) you only uploaded trapmaster-project.zip (it gets unpacked here).
+      - name: Find the Android project
+        run: |
+          if [ -f trapmaster-project.zip ]; then
+            rm -rf _proj && mkdir _proj && unzip -q -o trapmaster-project.zip -d _proj
+            P=$(dirname "$(find _proj -name settings.gradle | head -n 1)")
+          else
+            P=$(dirname "$(find . -name settings.gradle -not -path './_proj/*' | head -n 1)")
+          fi
+          if [ ! -f "$P/settings.gradle" ]; then echo "::error::settings.gradle not found - upload trapmaster-project.zip or the full project"; exit 1; fi
+          echo "PROJ=$P" >> "$GITHUB_ENV"
+          echo "Using project at: $P"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build debug APK
+        working-directory: ${{ env.PROJ }}
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TrapMaster-APK
+          path: ${{ env.PROJ }}/app/build/outputs/apk/debug/*.apk
